@@ -10,7 +10,39 @@ const FREE_UNLOCKED_FINDINGS = 2;
 const TRIAGE_THRESHOLD = 0.65;
 const CLEAR_RED_FLAG_THRESHOLD = 0.85;
 const MAX_CONCURRENCY = 8;
+const MAX_CHUNKS_PER_SCAN = 250;
+const MAX_CHARS_PER_CHUNK = 2500;
 const PAYWALL_ENABLED = process.env.ENABLE_PAYWALL === "true";
+
+// Lightweight per-instance sliding-window rate limiter (12 scans per IP per 15 min)
+const RATE_LIMIT_MAX = 12;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const rateLimitMap = new Map<string, number[]>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const windowStart = now - RATE_LIMIT_WINDOW_MS;
+  const timestamps = (rateLimitMap.get(ip) ?? []).filter((t) => t > windowStart);
+
+  if (timestamps.length >= RATE_LIMIT_MAX) {
+    rateLimitMap.set(ip, timestamps);
+    return true;
+  }
+
+  timestamps.push(now);
+  rateLimitMap.set(ip, timestamps);
+
+  // Prevent unbounded map growth across long-lived warm instances
+  if (rateLimitMap.size > 2000) {
+    for (const [key, times] of rateLimitMap.entries()) {
+      if (times.every((t) => t <= windowStart)) {
+        rateLimitMap.delete(key);
+      }
+    }
+  }
+
+  return false;
+}
 
 interface ScanRequestBody {
   chunks?: ClauseChunk[];
@@ -61,22 +93,47 @@ async function verifyUnlockToken(token?: string): Promise<boolean> {
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as ScanRequestBody;
-    const chunks = body.chunks;
+    const forwardedFor = request.headers.get("x-forwarded-for");
+    const clientIp =
+      forwardedFor?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      "unknown";
 
-    if (!Array.isArray(chunks) || chunks.length === 0) {
+    if (process.env.NODE_ENV === "production" && isRateLimited(clientIp)) {
+      return NextResponse.json(
+        {
+          error:
+            "Too many scans from your network in a short time. Please wait a few minutes and try again.",
+        },
+        { status: 429 }
+      );
+    }
+
+    const body = (await request.json()) as ScanRequestBody;
+    const rawChunks = body.chunks;
+
+    if (!Array.isArray(rawChunks) || rawChunks.length === 0) {
       return NextResponse.json(
         { error: "No extracted clauses provided." },
         { status: 400 }
       );
     }
 
-    if (chunks.length > 500) {
+    if (rawChunks.length > MAX_CHUNKS_PER_SCAN) {
       return NextResponse.json(
-        { error: "Document exceeds the 500-clause limit for V1." },
+        {
+          error: `Document exceeds the ${MAX_CHUNKS_PER_SCAN}-clause limit for V1.`,
+        },
         { status: 413 }
       );
     }
+
+    // Clamp individual clause lengths to prevent oversized-payload abuse
+    const chunks: ClauseChunk[] = rawChunks.map((c) => ({
+      ...c,
+      sectionHeading: String(c.sectionHeading ?? "").slice(0, 120),
+      text: String(c.text ?? "").slice(0, MAX_CHARS_PER_CHUNK),
+    }));
 
     const engine = getDecisionEngine();
     const isUnlocked = await verifyUnlockToken(body.unlockToken);

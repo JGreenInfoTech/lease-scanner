@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useRef, type DragEvent, type ChangeEvent } from "react";
+import {
+  useState,
+  useSyncExternalStore,
+  useRef,
+  type DragEvent,
+  type ChangeEvent,
+} from "react";
 import {
   AlertTriangle,
   Check,
@@ -44,6 +50,12 @@ export function LeaseScanner() {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [activeTab, setActiveTab] = useState<"report" | "chunks">("report");
   const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const debugMode = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("debug") === "1",
+    () => false
+  );
 
   async function runScan(extractedChunks: ClauseChunk[], unlockToken?: string) {
     setStatusMessage(
@@ -290,37 +302,40 @@ export function LeaseScanner() {
               </p>
               <p className="text-xs text-slate-500">
                 {docMeta.pageCount} {docMeta.pageCount === 1 ? "page" : "pages"} •{" "}
-                {chunks.length} clauses extracted • {docMeta.avgCharsPerPage} chars/page •{" "}
-                Engine: {report.engineName}
+                {chunks.length} clauses extracted
+                {debugMode &&
+                  ` • ${docMeta.avgCharsPerPage} chars/page • Engine: ${report.engineName}`}
               </p>
             </div>
 
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => setActiveTab("report")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
-                  activeTab === "report"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <ShieldAlert className="h-3.5 w-3.5" />
-                Red-Flag Report ({report.flaggedCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("chunks")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
-                  activeTab === "chunks"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5" />
-                Chunk Inspector ({chunks.length})
-              </button>
-            </div>
+            {debugMode && (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("report")}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                    activeTab === "report"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  Red-Flag Report ({report.flaggedCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("chunks")}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                    activeTab === "chunks"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Chunk Inspector ({chunks.length})
+                </button>
+              </div>
+            )}
           </div>
 
           {activeTab === "report" ? (
