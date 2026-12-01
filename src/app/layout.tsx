@@ -13,9 +13,18 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lease Red-Flag Scanner — Instant Clause-by-Clause Review",
+  title: "LegitScan — Instant Lease Red-Flag Scanner",
   description:
     "Drop in a residential lease PDF to spot junk fees, auto-renewal traps, repair liability shifts, and missing tenant protections. Zero-storage privacy.",
+  metadataBase: new URL("https://legitscan.app"),
+  openGraph: {
+    title: "LegitScan — Instant Lease Red-Flag Scanner",
+    description:
+      "Spot hidden fees, auto-renewal traps, and unusual liabilities in your lease before you sign. Processed in memory—never stored.",
+    url: "https://legitscan.app",
+    siteName: "LegitScan",
+    type: "website",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

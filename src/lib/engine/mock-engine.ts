@@ -238,13 +238,42 @@ export class MockHeuristicEngine implements DecisionEngine {
   }
 
   async generateNegotiationEmail(findings: ClauseFinding[]): Promise<string> {
-    const topFindings = findings.slice(0, 5);
-    const bulletPoints = topFindings
-      .map((f, idx) => {
-        const primary = RISK_CATEGORIES[f.categories[0].id];
-        const dollarMatch = f.quote.match(/\$[\d,]+(?:\.\d{2})?/);
-        const amountHint = dollarMatch ? ` (referencing ${dollarMatch[0]})` : "";
-        return `${idx + 1}. ${f.sectionHeading} (Page ${f.pageNumber})${amountHint}: ${primary.negotiationQuestion}`;
+    // Group findings by primary risk category so identical questions are never repeated
+    const grouped = new Map<
+      RiskCategoryId,
+      { refs: string[]; seenKeys: Set<string> }
+    >();
+
+    for (const f of findings) {
+      const primaryId = f.categories[0]?.id;
+      if (!primaryId) continue;
+
+      let entry = grouped.get(primaryId);
+      if (!entry) {
+        entry = { refs: [], seenKeys: new Set() };
+        grouped.set(primaryId, entry);
+      }
+
+      const dedupeKey = `${f.sectionHeading}::${f.pageNumber}`;
+      if (entry.seenKeys.has(dedupeKey)) continue;
+      entry.seenKeys.add(dedupeKey);
+
+      const dollarMatch = f.quote.match(/\$[\d,]+(?:\.\d{2})?/);
+      const amountHint = dollarMatch ? ` (${dollarMatch[0]})` : "";
+      entry.refs.push(`${f.sectionHeading} (Page ${f.pageNumber})${amountHint}`);
+    }
+
+    const formatList = (items: string[]): string => {
+      if (items.length <= 1) return items[0] ?? "";
+      if (items.length === 2) return `${items[0]} and ${items[1]}`;
+      return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+    };
+
+    const bulletPoints = Array.from(grouped.entries())
+      .slice(0, 6)
+      .map(([categoryId, { refs }], idx) => {
+        const meta = RISK_CATEGORIES[categoryId];
+        return `${idx + 1}. ${formatList(refs)}: ${meta.negotiationQuestion}`;
       })
       .join("\n");
 

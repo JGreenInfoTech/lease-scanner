@@ -195,8 +195,11 @@ export function LeaseScanner() {
           Zero-Storage Privacy: Text extracted in your browser, never saved to a database
         </div>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-          Lease Red-Flag Scanner
+          LegitScan
         </h1>
+        <p className="mt-1 text-sm font-medium uppercase tracking-wider text-indigo-600">
+          Residential Lease Red-Flag Scanner
+        </p>
         <p className="mx-auto mt-2 max-w-2xl text-base text-slate-600">
           Drop in a residential lease PDF to spot junk fees, auto-renewal traps,
           repair liability shifts, and missing tenant protections before you sign.
@@ -368,7 +371,6 @@ export function LeaseScanner() {
                   </div>
                 ) : (
                   report.findings.map((finding) => {
-                    const primaryMeta = RISK_CATEGORIES[finding.categories[0].id];
                     const isHigh = finding.severity >= 4;
 
                     return (
@@ -426,20 +428,36 @@ export function LeaseScanner() {
                           &ldquo;{finding.quote}&rdquo;
                         </blockquote>
 
-                        {/* Plain-English Meaning & Question */}
+                        {/* Plain-English Meaning & Question (supports multi-label clauses) */}
                         <div className="mt-3 space-y-2 text-sm">
-                          <p className="text-slate-800">
-                            <span className="font-semibold text-slate-900">
-                              What this means:{" "}
-                            </span>
-                            {primaryMeta.plainEnglish}
-                          </p>
-                          <p className="rounded-lg bg-indigo-50/70 px-3 py-2 text-indigo-950">
-                            <span className="font-semibold">
-                              What to ask your landlord:{" "}
-                            </span>
-                            {primaryMeta.negotiationQuestion}
-                          </p>
+                          {finding.categories.map((cat, idx) => {
+                            const meta = RISK_CATEGORIES[cat.id];
+                            return (
+                              <div
+                                key={cat.id}
+                                className={
+                                  idx > 0
+                                    ? "border-t border-slate-100 pt-2 space-y-1.5"
+                                    : "space-y-1.5"
+                                }
+                              >
+                                <p className="text-slate-800">
+                                  <span className="font-semibold text-slate-900">
+                                    {finding.categories.length > 1
+                                      ? `${meta.label}: `
+                                      : "What this means: "}
+                                  </span>
+                                  {meta.plainEnglish}
+                                </p>
+                                <p className="rounded-lg bg-indigo-50/70 px-3 py-2 text-indigo-950">
+                                  <span className="font-semibold">
+                                    What to ask your landlord:{" "}
+                                  </span>
+                                  {meta.negotiationQuestion}
+                                </p>
+                              </div>
+                            );
+                          })}
                         </div>
                       </article>
                     );
@@ -569,6 +587,83 @@ export function LeaseScanner() {
           )}
         </div>
       )}
+
+      {/* Short FAQ */}
+      <section className="mt-14 border-t border-slate-200 pt-10">
+        <h2 className="text-lg font-semibold text-slate-900">
+          How It Works &amp; FAQ
+        </h2>
+        <div className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+          <details className="group p-4" open>
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-slate-900">
+              How does the scanner analyze my lease?
+              <span className="text-slate-400 transition group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2 text-sm text-slate-600">
+              Your PDF is read locally in your browser and split into individual
+              section-labeled clauses. Each clause is screened by a fast
+              discriminative decision model that filters out standard boilerplate
+              and scores unusual fees, penalties, waivers, and liability shifts—then
+              generates a plain-English breakdown and a ready-to-send landlord
+              email.
+            </p>
+          </details>
+
+          <details className="group p-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-slate-900">
+              Is my lease stored or used to train AI?
+              <span className="text-slate-400 transition group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2 text-sm text-slate-600">
+              No. Text extraction runs on your device, and extracted clauses are
+              processed in memory and discarded immediately after your report is
+              returned. Nothing is saved to a database, and no account is required.
+            </p>
+          </details>
+
+          <details className="group p-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-slate-900">
+              Why can&apos;t it scan photographed or image-only PDFs yet?
+              <span className="text-slate-400 transition group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2 text-sm text-slate-600">
+              Scanned paper leases have no embedded text layer. Rather than
+              falsely telling you &ldquo;0 Red Flags Found,&rdquo; we block
+              unreadable scans automatically. Digital PDFs exported from DocuSign,
+              AppFolio, Buildium, or Word work best; OCR support is planned for a
+              future update.
+            </p>
+          </details>
+
+          <details className="group p-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-slate-900">
+              What&apos;s the difference between &ldquo;Clear Red Flag&rdquo; and &ldquo;Worth a Second Look&rdquo;?
+              <span className="text-slate-400 transition group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2 text-sm text-slate-600">
+              Each finding is backed by calibrated probability scores. Clauses
+              above 85% confidence are marked <strong>Clear Red Flag</strong>;
+              borderline or nuanced clauses (below 85%) are labeled{" "}
+              <strong>Worth a Second Look</strong> so you can decide what matters
+              to you without false-alarm fatigue.
+            </p>
+          </details>
+
+          <details className="group p-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-slate-900">
+              Is this free? And is it legal advice?
+              <span className="text-slate-400 transition group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2 text-sm text-slate-600">
+              The full report and landlord email generator are currently{" "}
+              <strong>100% free</strong> during early access. Please note that
+              this is an informational review tool, not legal advice—landlord-tenant
+              laws vary widely by state and city, so consult a qualified attorney
+              for legal questions.
+            </p>
+          </details>
+        </div>
+      </section>
 
       {/* UPL Disclaimer Footer */}
       <footer className="mt-12 border-t border-slate-200 pt-6 text-center text-xs text-slate-500">

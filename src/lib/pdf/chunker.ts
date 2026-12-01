@@ -24,9 +24,16 @@ function isSectionHeading(line: string): boolean {
     return true;
   }
 
-  // Numbered heading like "12. EARLY TERMINATION" or "4.2 Security Deposit:"
-  if (/^\d+(\.\d+)?\.?\s+[A-Z][A-Za-z0-9\s/&,-]{2,65}:?$/.test(trimmed)) {
-    const words = trimmed.replace(/^\d+(\.\d+)?\.?\s+/, "").split(/\s+/);
+  // Numbered or Roman-numeral heading like "12. EARLY TERMINATION" or "XLIV. INDEMNIFICATION"
+  if (
+    /^(?:\d+(?:\.\d+)?|[IVXLCDM]{1,7})\.?\s+[A-Z][A-Za-z0-9\s/&,-]{2,65}\s*[.:]?$/.test(
+      trimmed
+    )
+  ) {
+    const words = trimmed
+      .replace(/^(?:\d+(?:\.\d+)?|[IVXLCDM]{1,7})\.?\s+/, "")
+      .replace(/\s*[.:]$/, "")
+      .split(/\s+/);
     if (words.length <= 8) return true;
   }
 
@@ -44,22 +51,26 @@ function isSectionHeading(line: string): boolean {
 }
 
 /**
- * Detects an inline numbered section heading at the start of a paragraph, e.g.:
- * "12. EARLY TERMINATION. Tenant may terminate..." or "4. Security Deposit: Tenant shall..."
+ * Detects an inline numbered or Roman-numeral section heading at the start of a paragraph, e.g.:
+ * "12. EARLY TERMINATION. Tenant may terminate..."
+ * "XXVIII. ABANDONMENT . If the Tenant vacates..."
+ * "4. Security Deposit: Tenant shall..."
  */
 function extractInlineHeading(line: string): string | null {
-  const match = line.match(
-    /^(\d+(\.\d+)?\.?\s+[A-Z][A-Z0-9\s/&,-]{2,45})[.:]\s+\S/
+  const allCapsMatch = line.match(
+    /^((?:\d+(?:\.\d+)?|[IVXLCDM]{1,7})\.\s+[A-Z][A-Z0-9\s/&,-]{2,55}?)\s*[.:]\s+\S/
   );
-  if (match) {
-    return match[1].trim();
+  if (allCapsMatch) {
+    return allCapsMatch[1].replace(/\s+/g, " ").trim();
   }
+
   const titleCaseMatch = line.match(
-    /^(\d+(\.\d+)?\.?\s+(?:[A-Z][a-z]+(?:\s+(?:and|or|of|for|to|in|the))?\s*){1,5})[.:]\s+\S/
+    /^((?:\d+(?:\.\d+)?|[IVXLCDM]{1,7})\.\s+(?:[A-Z][a-z]+(?:\s+(?:and|or|of|for|to|in|the))?\s*){1,5}?)\s*[.:]\s+\S/
   );
-  if (titleCaseMatch && titleCaseMatch[1].length <= 55) {
-    return titleCaseMatch[1].trim();
+  if (titleCaseMatch && titleCaseMatch[1].length <= 60) {
+    return titleCaseMatch[1].replace(/\s+/g, " ").trim();
   }
+
   return null;
 }
 

@@ -126,6 +126,28 @@ export const RISK_CATEGORIES: Record<RiskCategoryId, RiskCategoryMeta> = {
       "Can we make the attorney-fee provision mutual so it applies to whichever party prevails?",
     defaultSeverity: 4,
   },
+  abandonment_or_property_seizure: {
+    id: "abandonment_or_property_seizure",
+    label: "Harsh Abandonment / Property Seizure",
+    shortDescription:
+      "Short absence allows immediate lease termination or removal/disposal of tenant's belongings.",
+    plainEnglish:
+      "Being away for a short window (e.g., 7 days) could let the landlord declare the unit abandoned, terminate the lease immediately, and remove your personal belongings.",
+    negotiationQuestion:
+      "Can we clarify that abandonment only applies if rent is unpaid AND I haven't responded to written notice, rather than a short vacation or work trip?",
+    defaultSeverity: 5,
+  },
+  broad_damage_or_loss_liability: {
+    id: "broad_damage_or_loss_liability",
+    label: "Uncapped Damage / Loss-of-Income Liability",
+    shortDescription:
+      "Holds tenant liable for landlord's lost rental income, third-party/pet damage regardless of fault, or restoring to original condition beyond wear and tear.",
+    plainEnglish:
+      "This expands your financial exposure beyond direct repair costs—potentially charging you for the landlord's lost rental income, damage caused by someone else's pet, or restoring the unit to 'original condition' without a normal wear-and-tear exception.",
+    negotiationQuestion:
+      "Can we limit damage liability to actual, documented repair costs (excluding normal wear and tear) and cap or insure any consequential loss-of-income claims?",
+    defaultSeverity: 3,
+  },
 };
 
 export const MISSING_PROTECTIONS: Record<MissingProtectionId, MissingProtectionMeta> = {

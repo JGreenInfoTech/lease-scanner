@@ -3,13 +3,45 @@ import type { ClauseChunk, ClauseFinding, ScanReport } from "@/lib/types";
 import { getDecisionEngine } from "@/lib/engine";
 import { MISSING_PROTECTIONS } from "@/lib/taxonomy";
 
+// Allow up to 60s on Vercel serverless functions for long multi-page leases
+export const maxDuration = 60;
+
 const FREE_UNLOCKED_FINDINGS = 2;
 const TRIAGE_THRESHOLD = 0.65;
 const CLEAR_RED_FLAG_THRESHOLD = 0.85;
+const MAX_CONCURRENCY = 8;
+const PAYWALL_ENABLED = process.env.ENABLE_PAYWALL === "true";
 
 interface ScanRequestBody {
   chunks?: ClauseChunk[];
   unlockToken?: string;
+}
+
+/**
+ * Runs an async worker over items with bounded concurrency so multi-page leases
+ * scan in a few seconds without overwhelming the upstream API.
+ */
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const current = nextIndex++;
+      results[current] = await worker(items[current]);
+    }
+  }
+
+  const workers = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    () => runWorker()
+  );
+  await Promise.all(workers);
+  return results;
 }
 
 /**
@@ -18,6 +50,7 @@ interface ScanRequestBody {
  * Replace with Stripe Checkout session verification (stripe.checkout.sessions.retrieve) before launch.
  */
 async function verifyUnlockToken(token?: string): Promise<boolean> {
+  if (!PAYWALL_ENABLED) return true;
   if (!token) return false;
   if (process.env.NODE_ENV !== "production" && token === "dev-unlock") {
     return true;
@@ -48,19 +81,34 @@ export async function POST(request: Request) {
     const engine = getDecisionEngine();
     const isUnlocked = await verifyUnlockToken(body.unlockToken);
 
-    // Stage 1 + Stage 2: Triage and multi-label classification (processed in memory, never stored)
+    // Stage 1: Concurrent fast triage (`noul`)
+    const triageResults = await mapWithConcurrency(
+      chunks,
+      MAX_CONCURRENCY,
+      async (chunk) => ({
+        chunk,
+        triage: await engine.triage(chunk),
+      })
+    );
+
+    const flaggedForStage2 = triageResults.filter(
+      ({ triage }) =>
+        triage.isNotableRisk && triage.probability >= TRIAGE_THRESHOLD
+    );
+
+    // Stage 2: Concurrent multi-label classification + severity (`choice` + `score`)
+    const stage2Results = await mapWithConcurrency(
+      flaggedForStage2,
+      MAX_CONCURRENCY,
+      async ({ chunk, triage }) => {
+        const classified = await engine.classify(chunk);
+        return { chunk, triage, classified };
+      }
+    );
+
     const findings: ClauseFinding[] = [];
-
-    for (const chunk of chunks) {
-      const triage = await engine.triage(chunk);
-      if (!triage.isNotableRisk || triage.probability < TRIAGE_THRESHOLD) {
-        continue;
-      }
-
-      const classified = await engine.classify(chunk);
-      if (classified.categories.length === 0) {
-        continue;
-      }
+    for (const { chunk, triage, classified } of stage2Results) {
+      if (classified.categories.length === 0) continue;
 
       const topProbability = classified.categories[0].probability;
       const confidenceTier =
@@ -83,8 +131,15 @@ export async function POST(request: Request) {
     // Sort highest severity first, then highest confidence
     findings.sort((a, b) => {
       if (b.severity !== a.severity) return b.severity - a.severity;
-      return (b.categories[0]?.probability ?? 0) - (a.categories[0]?.probability ?? 0);
+      return (
+        (b.categories[0]?.probability ?? 0) -
+        (a.categories[0]?.probability ?? 0)
+      );
     });
+
+    console.info(
+      `[scan] engine="${engine.name}" chunks=${chunks.length} triagePassed=${flaggedForStage2.length} flagged=${findings.length}`
+    );
 
     // Document-level missing-protection check
     const missingIds = await engine.findMissingProtections(chunks);
@@ -123,9 +178,8 @@ export async function POST(request: Request) {
     return NextResponse.json(report);
   } catch (err) {
     console.error("Scan error:", err);
-    return NextResponse.json(
-      { error: "Failed to scan lease clauses." },
-      { status: 500 }
-    );
+    const message =
+      err instanceof Error ? err.message : "Failed to scan lease clauses.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

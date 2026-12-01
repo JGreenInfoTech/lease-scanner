@@ -36,7 +36,9 @@ export type RiskCategoryId =
   | "unilateral_rule_changes"
   | "guest_or_sublet_restriction"
   | "utility_or_cam_passthrough"
-  | "attorney_fee_shifting";
+  | "attorney_fee_shifting"
+  | "abandonment_or_property_seizure"
+  | "broad_damage_or_loss_liability";
 
 export interface RiskCategoryMeta {
   id: RiskCategoryId;
